@@ -8,7 +8,6 @@ no two songs can overwrite each other even when they share the same title.
 
 import json
 import boto3
-from decimal import Decimal
 
 REGION     = "us-east-1"
 TABLE_NAME = "music"

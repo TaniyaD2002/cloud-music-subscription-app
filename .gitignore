@@ -22,3 +22,9 @@ Thumbs.db
 
 # Build artifacts
 *.zip
+
+# Node / CDK
+infra/node_modules/
+infra/cdk.out/
+.pytest_cache/
+.ruff_cache/

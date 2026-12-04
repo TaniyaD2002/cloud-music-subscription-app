@@ -12,7 +12,7 @@ Usage:
 """
 
 import json
-import os
+import tempfile
 import urllib.request
 from pathlib import Path
 
@@ -21,7 +21,7 @@ import boto3
 REGION      = "us-east-1"
 BUCKET_NAME = "taniya-music-app-2026"   # ← replace with your bucket name
 JSON_FILE   = "2026a2_songs.json"
-TMP_DIR     = Path("/tmp/artist_images")
+TMP_DIR     = Path(tempfile.gettempdir()) / "artist_images"
 
 s3 = boto3.client("s3", region_name=REGION)
 
@@ -40,9 +40,11 @@ def get_unique_images(json_file: str) -> dict[str, str]:
 
 
 def download_image(url: str, dest: Path) -> None:
+    if not url.startswith(("https://", "http://")):
+        raise ValueError(f"Refusing non-HTTP URL: {url}")
     headers = {"User-Agent": "Mozilla/5.0"}
-    req     = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req) as response, open(dest, "wb") as out:
+    req     = urllib.request.Request(url, headers=headers)  # noqa: S310 - scheme checked above
+    with urllib.request.urlopen(req) as response, open(dest, "wb") as out:  # noqa: S310
         out.write(response.read())
 
 
