@@ -4,8 +4,14 @@ Creates the 'login' DynamoDB table and seeds 10 user records.
 Replace STUDENT_ID_PREFIX with your actual RMIT student ID (e.g. s3123456).
 """
 
+import sys
+from pathlib import Path
+
 import boto3
 from botocore.exceptions import ClientError
+
+sys.path.insert(0, str(Path(__file__).parent / "lambda"))
+from security import hash_password  # noqa: E402
 
 # ── CONFIG ────────────────────────────────────────────────────────────────────
 REGION          = "us-east-1"          # change to your AWS Academy region
@@ -51,7 +57,7 @@ def seed_users(table):
             item = {
                 "email":     f"{STUDENT_PREFIX}{i}@student.rmit.edu.au",
                 "user_name": f"{FIRST_NAME}{LAST_NAME}{i}",
-                "password":  passwords[i],
+                "password":  hash_password(passwords[i]),
             }
             batch.put_item(Item=item)
             print(f"  Inserted: {item['email']}")

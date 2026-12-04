@@ -33,7 +33,7 @@ dynamodb = boto3.client("dynamodb", region_name=REGION)
 
 def create_music_table():
     try:
-        response = dynamodb.create_table(
+        dynamodb.create_table(
             TableName=TABLE_NAME,
             KeySchema=[
                 {"AttributeName": "title",        "KeyType": "HASH"},

@@ -1,5 +1,7 @@
 # ☁️ Cloud Music Subscription App
 
+[![CI](https://github.com/TaniyaD2002/cloud-music-subscription-app/actions/workflows/ci.yml/badge.svg)](https://github.com/TaniyaD2002/cloud-music-subscription-app/actions/workflows/ci.yml)
+
 A serverless-meets-containerised music subscription platform built on AWS, demonstrating three parallel backend deployment strategies (EC2, ECS/Fargate, and Lambda) hitting a shared DynamoDB data layer.
 
 ## 🏗️ Architecture
@@ -41,6 +43,39 @@ All three share:
 **API Gateway**
 ![API Gateway](screenshots/api-gateway.png)
 
+## 🔁 DevOps Upgrade: IaC, CI/CD, Tests, Security
+
+After the assignment, I rebuilt the delivery side of the project the way a production team would:
+
+| Area | What I added |
+|---|---|
+| **Infrastructure as Code** | `infra/`: an **AWS CDK (TypeScript)** stack that defines the 3 DynamoDB tables (with GSI + LSI), a private encrypted S3 bucket, the Python Lambda, and the API Gateway routes. The setup that scripts 01–05 did by hand is now one command: `cdk deploy`. |
+| **CI pipeline** | `.github/workflows/ci.yml`: on every push it runs Ruff (lint + security rules), **pytest with DynamoDB/S3 mocked by moto**, a **Docker build + smoke test** of the container app, and **CDK unit tests + `cdk synth`**. |
+| **CD pipeline** | `.github/workflows/deploy.yml`: a manual deploy/destroy workflow using **GitHub OIDC → IAM role**, so no long-lived AWS keys are stored in GitHub. |
+| **Automated tests** | 21 Python tests (routing, auth, GSI queries, subscriptions, error handling) + 6 infrastructure tests, including one that **fails the build if any IAM policy uses a `*` wildcard**. |
+| **Security fixes** | Passwords are now **salted PBKDF2-SHA256 hashes** instead of plain text; the container runs as a **non-root user**; table names come from environment variables; the S3 bucket blocks public access and enforces TLS. |
+| **Bugs fixed** | `flask-cors` was missing from `requirements.txt` (the container would crash on start); bare `except:` blocks hid errors; malformed JSON and missing fields now return `400` instead of crashing. |
+
+**Run the checks locally**
+
+```bash
+python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+ruff check . && pytest -q
+
+cd infra && npm ci && npm test && npx cdk synth
+```
+
+**Deploy to your own AWS account** (creates small, pay-per-use resources; run `npm run destroy` afterwards)
+
+```bash
+cd infra
+npx cdk bootstrap      # once per account/region
+npm run deploy         # prints ApiUrl - paste it into API_BASE in frontend/index.html
+```
+
+> The container now listens on port **8080** (non-root users can't bind to port 80). Map it in your ECS task definition or `docker run -p 80:8080`.
+
 ## 🗄️ Data Model
 
 **`music`** — partition key `title`, sort key `artist_album` (composite `artist#album`)
@@ -58,7 +93,9 @@ All three share:
 - **Compute:** EC2, ECS Fargate (Docker/ECR), Lambda
 - **API:** Amazon API Gateway (REST, Lambda proxy integration)
 - **Storage:** Amazon S3, DynamoDB
-- **IaC/Setup:** Python seed scripts for table creation and data loading
+- **IaC:** AWS CDK (TypeScript); original Python seed scripts kept for reference
+- **CI/CD:** GitHub Actions (lint, tests, Docker build, CDK synth; OIDC deploy)
+- **Testing:** pytest + moto, Jest + CDK assertions
 
 ## 🧩 Key Engineering Challenges Solved
 
@@ -72,31 +109,29 @@ All three share:
 
 ```
 .
-├── scripts/
-│   ├── 01_create_login_table.py
-│   ├── 02_create_music_table.py
-│   ├── 03_load_music.py
-│   ├── 04_upload_images_s3.py
-│   └── 05_create_subscriptions_table.py
+├── 01_create_login_table.py … 05_create_subscriptions_table.py   # original setup scripts
+├── 2026a2_songs.json
 ├── ec2_app/
 │   ├── app.py            # Flask backend (shared by EC2 & ECS)
+│   ├── security.py       # password hashing
 │   ├── Dockerfile
 │   └── requirements.txt
 ├── lambda/
-│   └── handler.py         # Lambda entry point
-├── frontend/
-│   ├── index.html          # Lambda-backed UI
-│   ├── index_ec2.html       # EC2-backed UI
-│   └── index_ecs.html       # ECS-backed UI
-└── data/
-    └── songs.json
+│   ├── handler.py        # Lambda entry point
+│   └── security.py
+├── frontend/             # index.html (Lambda), index_ec2.html, index_ecs.html
+├── infra/                # AWS CDK app (TypeScript) + infrastructure tests
+├── tests/                # pytest suite (moto-mocked AWS)
+└── .github/workflows/    # ci.yml, deploy.yml
 ```
 
 ## 🚀 Running It Yourself
 
 This was built against an AWS Academy Learner Lab sandbox, so live endpoints aren't published here. To stand it up in your own AWS account:
 
-1. Create the DynamoDB tables using the scripts in `scripts/`.
+**Recommended:** use the CDK stack, see *DevOps Upgrade* above. The manual route from the original assignment:
+
+1. Create the DynamoDB tables using the `01`–`05` scripts in the repo root.
 2. Deploy `ec2_app/app.py` to an EC2 instance (or build the Docker image from `ec2_app/Dockerfile` and push to ECR for ECS/Fargate).
 3. Deploy `lambda/handler.py` behind an API Gateway REST API with Lambda proxy integration enabled.
 4. Update the API base URL in the relevant `frontend/index*.html` file and host it on S3 (static website hosting).

@@ -5,8 +5,11 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py .
+COPY app.py security.py ./
 
-EXPOSE 80
+RUN useradd --create-home appuser
+USER appuser
 
-CMD ["gunicorn", "-w", "4", "-b", "0.0.0.0:80", "app:app"]
+EXPOSE 8080
+
+CMD ["gunicorn", "-w", "4", "-b", "0.0.0.0:8080", "app:app"]
